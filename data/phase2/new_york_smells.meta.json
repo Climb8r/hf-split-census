@@ -1,0 +1,7 @@
+{
+ "dataset": "cvlab/new-york-smells",
+ "task": "material label (classes with >=30 samples) from 32-d smellprint vector",
+ "group": "session",
+ "modality": "olfaction sensor",
+ "note": "official split = paper's object-level split"
+}

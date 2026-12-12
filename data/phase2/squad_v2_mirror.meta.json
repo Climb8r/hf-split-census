@@ -1,0 +1,7 @@
+{
+ "dataset": "rajpurkar/squad_v2",
+ "task": "answerable vs unanswerable from question+context",
+ "group": "title",
+ "modality": "text",
+ "mirror": true
+}

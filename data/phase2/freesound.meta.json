@@ -1,0 +1,7 @@
+{
+ "dataset": "benjamin-paine/freesound-laion-640k",
+ "task": "has tag 'multisample' from title+description",
+ "group": "username",
+ "modality": "audio metadata (text)",
+ "sampling": "40/1352 train shards, 12/123 test shards, evenly spaced"
+}

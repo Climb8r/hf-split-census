@@ -1,0 +1,6 @@
+{
+ "dataset": "OpenAssistant/oasst2",
+ "task": "assistant-reply quality > train median (0.688), from reply text",
+ "group": "user_id",
+ "modality": "text"
+}

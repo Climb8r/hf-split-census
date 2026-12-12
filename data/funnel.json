@@ -1,0 +1,20 @@
+{
+ "hub_top_n": 2500,
+ "gated_excluded": 373,
+ "queried_dataset_viewer": 2127,
+ "viewer_status": {
+  "200": 1755,
+  "501": 365,
+  "503": 7
+ },
+ "with_parquet_files": 1294,
+ "with_train_and_eval_split": 294,
+ "configs_schema_scanned": 436,
+ "datasets_with_entity_candidate": 65,
+ "candidate_rows (dataset,config,col,eval_split)": 236,
+ "datasets_scanned_ok_any": 65,
+ "datasets_not_scanned_any_timeout": 0,
+ "datasets_passing_cardinality": 48,
+ "datasets_with_overlap": 20,
+ "datasets_all_clean": 28
+}

@@ -1,0 +1,107 @@
+{
+ "OpenAssistant/oasst1::user_id": {
+  "verdict": "genuine_person_overlap",
+  "task": "instruction tuning / reward modelling (conversation trees)",
+  "note": "Same user_id (UUID) writes messages in train and validation trees; split is by message tree, not by user. Spot-check: user 0170b5bb… in both."
+ },
+ "OpenAssistant/oasst2::user_id": {
+  "verdict": "genuine_person_overlap",
+  "task": "instruction tuning / reward modelling",
+  "note": "As oasst1; split by tree, users shared. Spot-check: user 00bbfff8… in both."
+ },
+ "facebook/voxpopuli::speaker_id": {
+  "verdict": "genuine_person_overlap",
+  "task": "ASR",
+  "note": "Same MEP speaker_id (e.g. 124699) in train (2015 session) and test (2018 session); different recordings, not duplicates (<0.5% exact text dups). Split policy not stated on the card - to verify against the VoxPopuli paper/repo before claiming it is unintended."
+ },
+ "edinburghcstr/ami::speaker_id": {
+  "verdict": "genuine_person_overlap_known",
+  "task": "ASR (meeting speech)",
+  "note": "2/21 validation speakers also in train (21.5% of validation rows); test is clean on sampled shards. Already reported for Kaldi's AMI split (kaldi-asr/kaldi issue #3362) - cite as known."
+ },
+ "benjamin-paine/freesound-laion-640k::username": {
+  "verdict": "genuine_person_overlap",
+  "task": "audio-text / tagging",
+  "note": "Uploader username shared (e.g. AlienXXX: radio-static recordings in both splits); 39% of test uploaders, 70% of test rows. Lower bound (train shards sampled)."
+ },
+ "CohereLabs/aya_dataset::user_id": {
+  "verdict": "genuine_person_overlap",
+  "task": "multilingual instruction data",
+  "note": "All 80 test annotators also contribute to train. Overlap is annotator style, affects only evaluation of generalisation to new annotators."
+ },
+ "aps/super_glue::passage": {
+  "verdict": "genuine_source_overlap",
+  "task": "reading comprehension (yes/no QA)",
+  "note": "Same Wikipedia passage with a different question in train and validation (e.g. 'Acute and obtuse triangles'). ~24% of validation passages, ~29% of rows; 0% exact (passage,question) dups by content hash."
+ },
+ "google/boolq::passage": {
+  "verdict": "genuine_source_overlap",
+  "task": "reading comprehension (yes/no QA)",
+  "note": "Same as super_glue/boolq (same data): 721/2938 validation passages appear in train with different questions."
+ },
+ "cvlab/new-york-smells::session": {
+  "verdict": "genuine_source_overlap",
+  "task": "vision-olfaction retrieval/classification",
+  "note": "All 56 test recording sessions also appear in train (random split within session, same location/time). Lower bound (train shards sampled)."
+ },
+ "tasksource/esci::product_id": {
+  "verdict": "by_design",
+  "task": "product search relevance (query-product ranking)",
+  "note": "Split is by query; products recur across queries by construction. Not leakage for query generalisation; matters only if a model memorises product priors."
+ },
+ "tasksource/esci::product_title": {
+  "verdict": "by_design",
+  "task": "product search relevance",
+  "note": "Same as product_id."
+ },
+ "code-search-net/code_search_net::repository_name": {
+  "verdict": "minor_residual",
+  "task": "code search",
+  "note": "Designed repo-disjoint; 4 of ~3,400 repos (0.5-0.7% of eval rows) appear in both - residual, not a design flaw."
+ },
+ "EleutherAI/wikitext_document_level::page": {
+  "verdict": "exact_duplicate_document",
+  "task": "language modelling",
+  "note": "1 of 62 test pages has an identical page in train (entity column is the full page text)."
+ },
+ "abisee/cnn_dailymail::article": {
+  "verdict": "exact_duplicate_document",
+  "task": "summarisation",
+  "note": "1 of 13,368 validation articles duplicated verbatim in train (negligible)."
+ },
+ "oneHFR/3d-front-ar::scene_id": {
+  "verdict": "minor_residual",
+  "task": "3D scene / AR",
+  "note": "1 of 1,056 test scenes in train (0.06% of rows)."
+ },
+ "openlifescienceai/medmcqa::subject_name": {
+  "verdict": "false_positive_category",
+  "task": "medical MCQA",
+  "note": "subject_name is the medical subject topic (21 values, e.g. Anaesthesia), a category, not an entity."
+ },
+ "Angais/pixel-art-atlas-1.4m::subject": {
+  "verdict": "false_positive_category",
+  "task": "text-to-image",
+  "note": "subject is the depicted object (e.g. 'aa battery'), a caption category, not an entity."
+ },
+ "MJPansa/qwen38-eagle4-native-features-37m-20261024-5277c167::source_id": {
+  "verdict": "false_positive_category",
+  "task": "draft-model features",
+  "note": "source_id is the source dataset name (8 values)."
+ },
+ "open-r1/codeforces::title": {
+  "verdict": "false_positive_name_collision",
+  "task": "competitive programming",
+  "note": "Shared titles are different problems with the same name ('Card Game' = 1270/A vs 2025/E). Problem ids are disjoint."
+ },
+ "IAmFuch/viet-cultural-vqa::image_id": {
+  "verdict": "false_positive_id_namespace",
+  "task": "VQA",
+  "note": "image_id restarts per category ('000001' = different images under different paths); not the same image."
+ },
+ "HyperCactus0/LeanTransitionCorpus::available_context": {
+  "verdict": "unverified",
+  "task": "theorem proving",
+  "note": "Spot-check failed (nested array columns); column semantics unclear. Excluded from headline counts."
+ }
+}

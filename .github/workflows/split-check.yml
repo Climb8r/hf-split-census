@@ -1,0 +1,32 @@
+# Template: fail CI when a dataset's evaluation split shares entities (speakers, users, authors, sources)
+# with its training split. Copy into your repo's .github/workflows/ and edit the matrix / paths.
+name: split-check
+on:
+  pull_request:
+    paths: ["data/**", ".github/workflows/split-check.yml"]
+  workflow_dispatch:
+jobs:
+  split-check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Local parquet files in this repo:
+          - args: --train data/train.parquet --eval data/test.parquet --entity speaker_id
+          # Or a dataset on the Hugging Face Hub (auto-detects entity-like columns):
+          # - args: --hf your-org/your-dataset --config default --max-files 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install splitcensus
+        run: pip install "git+https://github.com/Climb8r/hf-split-census.git"
+      - name: Check splits
+        run: splitcensus check ${{ matrix.args }} --max-rows-leaked 0.0 --json split-check.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: split-check-report
+          path: split-check.json

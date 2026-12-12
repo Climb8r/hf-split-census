@@ -1,0 +1,15 @@
+{
+ "dataset": "fixie-ai/common_voice_17_0",
+ "config": "ar",
+ "task": "speaker gender from MFCC statistics",
+ "group": "client_id",
+ "modality": "audio",
+ "features": "MFCC-20 mean/std + delta mean/std (first 8 s, 16 kHz)",
+ "sampling": {
+  "train": "61/288 row groups",
+  "test": "22/112 row groups"
+ },
+ "eval_split": "test",
+ "feature_seconds": 77,
+ "mirror": true
+}

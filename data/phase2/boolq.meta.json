@@ -1,0 +1,6 @@
+{
+ "dataset": "google/boolq",
+ "task": "yes/no answer from question+passage",
+ "group": "passage",
+ "modality": "text"
+}

@@ -1,0 +1,14 @@
+{
+ "dataset": "facebook/voxpopuli",
+ "config": "de",
+ "task": "speaker gender from MFCC statistics",
+ "group": "speaker_id",
+ "modality": "audio",
+ "features": "MFCC-20 mean/std + delta mean/std (first 8 s, 16 kHz)",
+ "sampling": {
+  "train": "5/112 row groups",
+  "test": "2/2 row groups"
+ },
+ "eval_split": "test",
+ "feature_seconds": 179
+}

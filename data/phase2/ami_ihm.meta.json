@@ -1,0 +1,14 @@
+{
+ "dataset": "edinburghcstr/ami",
+ "config": "ihm",
+ "task": "speaker gender (from AMI speaker-id prefix F/M) from MFCC statistics",
+ "group": "speaker_id",
+ "modality": "audio",
+ "features": "MFCC-20 mean/std + delta mean/std (first 8 s, 16 kHz)",
+ "sampling": {
+  "train": "41/1092 row groups",
+  "validation": "31/135 row groups"
+ },
+ "eval_split": "validation",
+ "feature_seconds": 112
+}
