@@ -44,7 +44,6 @@ def save(name, df, meta):
     (OUT / f"{name}.meta.json").write_text(json.dumps(meta, indent=1, default=str))
     print(name, len(df), "eval", int(df.is_eval.sum()), "groups", df.group.nunique(), "classes", df.y.value_counts().to_dict() if df.y.nunique() < 12 else df.y.nunique(), flush=True)
 
-# ---------------- text ----------------
 def oasst(ds, name):
     cols = ["text", "role", "user_id", "labels", "lang"]
     tr = pd.concat([read(u, cols) for u in urls(ds, "default", "train")]); tr["is_eval"] = False
@@ -109,7 +108,6 @@ def nys():
     save("new_york_smells", out, dict(dataset=ds, task="material label (classes with >=30 samples) from 32-d smellprint vector", group="session",
                                       modality="olfaction sensor", note="official split = paper's object-level split"))
 
-# ---------------- audio ----------------
 def feat(args):
     b, path = args
     import soundfile as sf, librosa

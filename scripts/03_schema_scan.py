@@ -13,7 +13,7 @@ a = ap.parse_args()
 root = Path(__file__).resolve().parents[1]
 idx = {}
 for line in (root / "data/checkpoints/parquet_index.jsonl").read_text().splitlines():
-    d = json.loads(line); idx[d["dataset_id"]] = d  # last write wins
+    d = json.loads(line); idx[d["dataset_id"]] = d
 
 def eligible_configs(d):
     by = defaultdict(lambda: defaultdict(list))

@@ -16,7 +16,6 @@ def holm(p):
         run = max(run, (m - k) * p[i]); adj[i] = min(1, run)
     return adj
 
-# ---------------- results table ----------------
 import sys; sys.path.insert(0, str(ROOT / "src"))
 from splitcensus.experiments import corrected_paired_t
 
@@ -68,7 +67,6 @@ T.to_csv(D / "phase2_inflation_results.csv", index=False)
 print(T[["dataset", "official", "disjoint_mean", "disjoint_std", "random_mean", "delta_official_minus_disjoint", "p_d1_one_sample_t",
          "delta_random_minus_disjoint", "p_d2_paired_t", "p_d2_holm"]].round(4).to_string())
 
-# ---------------- fig1 ----------------
 F = json.loads((D / "funnel.json").read_text())
 C = pd.read_parquet(D / "census_results.parquet")
 V = C[C.manual_verdict.fillna("").str.startswith("genuine")].copy()
@@ -96,9 +94,8 @@ ax[2].set_xlim(0, 105); ax[2].set_xlabel("%"); ax[2].legend(frameon=False, fonts
 ax[2].set_title("c  Severity (worst config per dataset)", loc="left", fontweight="bold")
 fig.tight_layout()
 for ext in ("png", "pdf"): fig.savefig(FIG / f"fig1_census_overview.{ext}", dpi=300, bbox_inches="tight")
-fig.savefig(ROOT / "paper" / "figures" / "fig1_census_overview.pdf", bbox_inches="tight")  # copy the paper includes
+fig.savefig(ROOT / "paper" / "figures" / "fig1_census_overview.pdf", bbox_inches="tight")
 
-# ---------------- fig2 ----------------
 labels = {"boolq": "BoolQ (passage)", "freesound": "Freesound (uploader)*", "voxpopuli_cs": "VoxPopuli cs (speaker)", "voxpopuli_de": "VoxPopuli de (speaker)",
           "ami_ihm": "AMI ihm (speaker)", "oasst1": "OASST1 (author)", "oasst2": "OASST2 (author)", "new_york_smells": "NY Smells (session)\u2020",
           "squad_v2_mirror": "SQuAD v2 (article) - mirror", "common_voice_ar_mirror": "Common Voice ar (speaker) - mirror"}
@@ -111,8 +108,8 @@ for j, (col, lo, hi, p, title) in enumerate([
     for yi, (_, r) in zip(yy, T.iterrows()):
         c = "#2c3e50" if r.role == "mirror" else ("#c0392b" if r[lo] > 0 else "#7f8c8d")
         a.errorbar(r[col] * 100, yi, xerr=[[100 * (r[col] - r[lo])], [100 * (r[hi] - r[col])]], fmt="o" if r.role == "leaky" else "D", color=c, ms=4, capsize=2, lw=1)
-        pv = r["p_d2_corrected"] if pd.isna(r[p]) else r[p]  # mirrors are outside the Holm family
-        star = "" if j == 0 else "***" if pv < 1e-3 else "**" if pv < 1e-2 else "*" if pv < 0.05 else "n.s."  # Delta 1 is descriptive
+        pv = r["p_d2_corrected"] if pd.isna(r[p]) else r[p]
+        star = "" if j == 0 else "***" if pv < 1e-3 else "**" if pv < 1e-2 else "*" if pv < 0.05 else "n.s."
         a.text(max(r[hi] * 100, r[col] * 100) + 1.5, yi, f"{r[col]*100:+.1f} {star}", va="center", fontsize=6.5)
     a.axvline(0, color="k", lw=0.6); a.set_xlabel("\u0394 macro-F1 (points)"); a.set_title(title, loc="left", fontweight="bold", fontsize=8)
     a.axhline(yy[len(T[T.role == 'leaky']) - 1] - 0.5, color="#bbb", lw=0.6, ls="--")
@@ -122,5 +119,5 @@ fig.text(0.01, -0.04, "Mean over 5 seeds (20 for VoxPopuli and AMI). 95% CI: (a)
          "* label is uploader-confounded (36 uploaders hold all positives).  \u2020 near-chance task (31 classes); uninformative.  (a) is descriptive (no test). Stars in (b): corrected resampled t, Holm-adjusted (mirrors unadjusted).", fontsize=6.3)
 fig.tight_layout()
 for ext in ("png", "pdf"): fig.savefig(FIG / f"fig2_inflation_delta.{ext}", dpi=300, bbox_inches="tight")
-fig.savefig(ROOT / "paper" / "figures" / "fig2_inflation_delta.pdf", bbox_inches="tight")  # copy the paper includes
+fig.savefig(ROOT / "paper" / "figures" / "fig2_inflation_delta.pdf", bbox_inches="tight")
 print("figures written")

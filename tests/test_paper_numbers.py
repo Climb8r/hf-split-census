@@ -29,3 +29,12 @@ def test_inflation_table_matches_csv(paper):
     rows = pd.read_csv(CSV)
     missing = [(r.dataset, expected_row(r)) for r in rows.itertuples() if expected_row(r) not in tex]
     assert not missing, missing
+
+def test_anonymous_tex_in_sync_with_named():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_anonymous", ROOT / "paper" / "make_anonymous.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    expected = mod.anonymise((ROOT / "paper" / "main.tex").read_text())
+    assert (ROOT / "paper" / "main_anonymous.tex").read_text() == expected, \
+        "paper/main_anonymous.tex is stale; regenerate with python paper/make_anonymous.py"

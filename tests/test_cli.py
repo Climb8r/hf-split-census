@@ -37,16 +37,13 @@ def test_missing_entity_column(tmp_path):
     assert main(["check", "--train", tr, "--eval", tr, "--entity", "nope"]) == 2
 
 
-# Regression tests for bugs found in the pre-submission review.
 
 def test_explicit_entity_enforced_despite_low_cardinality(tmp_path):
-    # 4 speakers in train; every eval row is from a train speaker. Previously skipped -> exit 0.
     tr = _write(tmp_path, "train.parquet", [f"s{i % 4}" for i in range(40)])
     te = _write(tmp_path, "test.parquet", ["s0", "s1"] * 5)
     assert main(["check", "--train", tr, "--eval", te, "--entity", "speaker_id"]) == 1
 
 def test_explicit_entity_enforced_when_row_unique(tmp_path):
-    # one row per speaker in train; previously skipped as a row id -> exit 0.
     tr = _write(tmp_path, "train.parquet", [f"s{i}" for i in range(200)])
     te = _write(tmp_path, "test.parquet", [f"s{i}" for i in range(10)])
     assert main(["check", "--train", tr, "--eval", te, "--entity", "speaker_id"]) == 1
@@ -79,3 +76,18 @@ def test_dictionary_encoded_entity_is_detected(tmp_path):
 def test_threshold_out_of_range_is_error(tmp_path):
     tr = _write(tmp_path, "train.parquet", [f"s{i % 10}" for i in range(100)])
     assert main(["check", "--train", tr, "--eval", tr, "--max-rows-leaked", "5"]) == 2
+
+def test_cli_never_uses_column_cache(tmp_path, monkeypatch):
+    from splitcensus import scan
+    seen = []
+    real = scan.overlap_stats
+
+    def spy(*a, **k):
+        seen.append(k.get("cache_dir", "default"))
+        return real(*a, **k)
+
+    monkeypatch.setattr(scan, "overlap_stats", spy)
+    tr = _write(tmp_path, "train.parquet", [f"s{i % 10}" for i in range(100)])
+    te = _write(tmp_path, "test.parquet", ["s1", "s2"] * 5)
+    assert main(["check", "--train", tr, "--eval", te, "--entity", "speaker_id"]) == 1
+    assert seen == [None]

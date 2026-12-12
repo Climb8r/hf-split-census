@@ -4,8 +4,8 @@ from splitcensus.experiments import run, leak_frac
 def _synthetic(seed=0, n_groups=40, per=20, dim=60):
     rng = np.random.default_rng(seed)
     groups = np.repeat(np.arange(n_groups), per)
-    gmean = rng.normal(0, 3, (n_groups, dim))      # strong per-entity signature
-    glabel = rng.integers(0, 2, n_groups)         # label is a property of the entity
+    gmean = rng.normal(0, 3, (n_groups, dim))
+    glabel = rng.integers(0, 2, n_groups)
     X = gmean[groups] + rng.normal(0, 1, (len(groups), dim))
     y = glabel[groups]
     return X, y, groups
@@ -16,7 +16,7 @@ def test_leak_frac():
 
 def test_random_split_inflates_on_entity_shortcut():
     X, y, groups = _synthetic()
-    is_eval = np.zeros(len(y), bool); is_eval[::5] = True     # official split = leaky random rows
+    is_eval = np.zeros(len(y), bool); is_eval[::5] = True
     r = run("synthetic", "dense", X, y, groups, is_eval, seeds=(0, 1, 2))
     assert max(r["group_leak_rows"]) == 0.0
     assert min(r["random_leak_rows"]) > 0.9
@@ -46,9 +46,8 @@ def test_corrected_paired_t_reduces_to_paired_t_and_widens():
     from scipy import stats
     from splitcensus.experiments import corrected_paired_t
     d = np.array([0.05, 0.03, 0.06, 0.02, 0.04, 0.07, 0.01, 0.05])
-    m, ci, p = corrected_paired_t(d, n_train=1e12, n_test=1.0)   # ratio -> 0: plain paired t
+    m, ci, p = corrected_paired_t(d, n_train=1e12, n_test=1.0)
     assert abs(p - stats.ttest_1samp(d, 0).pvalue) < 1e-9
     m2, ci2, p2 = corrected_paired_t(d, n_train=4000, n_test=1000)
     assert m2 == m and p2 > p and (ci2[1] - ci2[0]) > (ci[1] - ci[0])
-    # width grows by sqrt(1 + J * n_test / n_train)
     assert abs((ci2[1] - ci2[0]) / (ci[1] - ci[0]) - np.sqrt(1 + len(d) * 0.25)) < 1e-9

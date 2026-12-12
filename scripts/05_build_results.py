@@ -20,7 +20,6 @@ for l in (ck / "overlap_scan.jsonl").read_text().splitlines():
     r = json.loads(l); last[(r["dataset_id"], r["config"], r["entity_col"], r["eval_split"])] = r
 elig = json.loads((ck / "eligible_configs.json").read_text())
 
-# ClassLabel features per (dataset, config), cached
 info_f = ck / "info.json"
 info = json.loads(info_f.read_text()) if info_f.exists() else {}
 cl = Client()

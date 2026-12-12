@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 
 import pathlib
-CACHE_DIR: Path | None = Path(__file__).resolve().parents[2] / "data" / "cache" / "columns"
+DEFAULT_CACHE_DIR: Path | None = Path(__file__).resolve().parents[2] / "data" / "cache" / "columns"
 EXT = Path(__file__).resolve().parents[2] / ".duckdb_ext" / "httpfs.duckdb_extension"
 CONTENT_PREFS = ("text", "sentence", "transcription", "transcript", "normalized_text", "raw_transcription",
                  "content", "review", "review_body", "review_text", "utterance", "question", "prompt",
@@ -71,7 +71,8 @@ def _hash_table(t, cols):
     con.close()
     return out.read_all() if hasattr(out, "read_all") else out
 
-def load_columns(urls: list[str], cols: list[str], workers: int = 4, deadline: float | None = None):
+def load_columns(urls: list[str], cols: list[str], workers: int = 4, deadline: float | None = None,
+                 cache_dir: Path | None = DEFAULT_CACHE_DIR):
     """Read only the given columns from local or remote parquet files with pyarrow range reads.
     (DuckDB httpfs was ~25x slower on HF parquet with large audio/image columns in our tests.)"""
     import fsspec, pyarrow as pa, pyarrow.parquet as pq
@@ -83,9 +84,9 @@ def load_columns(urls: list[str], cols: list[str], workers: int = 4, deadline: f
         cf = None
         if not u.startswith("http"):
             return _hash_table(pq.read_table(u, columns=cols), cols)
-        if CACHE_DIR is not None:
+        if cache_dir is not None:
             import hashlib
-            cf = CACHE_DIR / (hashlib.sha1((u + "|" + "|".join(cols) + "|md5v1").encode()).hexdigest() + ".parquet")
+            cf = cache_dir / (hashlib.sha1((u + "|" + "|".join(cols) + "|md5v1").encode()).hexdigest() + ".parquet")
             if cf.exists():
                 return pq.read_table(cf)
         for attempt in range(5):
@@ -113,15 +114,16 @@ def load_columns(urls: list[str], cols: list[str], workers: int = 4, deadline: f
     return pa.concat_tables([t for t in tables], promote_options="permissive") if tables else None
 
 def overlap_stats(c, train_urls: list[str], eval_urls: list[str], entity_col: str,
-                  content_col: str | None = None, timeout: float = 900) -> dict:
+                  content_col: str | None = None, timeout: float = 900,
+                  cache_dir: Path | None = DEFAULT_CACHE_DIR) -> dict:
     """Exact overlap of non-null, non-empty entity values between a train split and an eval split.
     Entities are compared as trimmed strings. If content_col is given, also counts eval rows whose
     exact (entity, content) pair also occurs in train (verbatim duplicates)."""
     t0 = time.time()
     deadline = t0 + timeout
     cols = [entity_col] + ([content_col] if content_col else [])
-    tr_raw = load_columns(train_urls, cols, deadline=deadline)
-    te_raw = load_columns(eval_urls, cols, deadline=deadline)
+    tr_raw = load_columns(train_urls, cols, deadline=deadline, cache_dir=cache_dir)
+    te_raw = load_columns(eval_urls, cols, deadline=deadline, cache_dir=cache_dir)
     c.register("tr_raw", tr_raw); c.register("te_raw", te_raw)
     e = q(entity_col)
     cc = f", {q(content_col)} AS h" if content_col else ", NULL::VARCHAR AS h"

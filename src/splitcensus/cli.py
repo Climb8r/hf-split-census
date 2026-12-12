@@ -16,10 +16,9 @@ from .rules import entity_match, split_role, cardinality_verdict
 
 def _arrow_type_to_sql(t) -> str:
     import pyarrow as pa
-    if pa.types.is_dictionary(t):  # pandas categoricals / dictionary-encoded columns
+    if pa.types.is_dictionary(t):
         t = t.value_type
     if pa.types.is_string(t) or pa.types.is_large_string(t) or getattr(pa.types, "is_string_view", lambda _: False)(t): return "VARCHAR"
-    if pa.types.is_string(t) or pa.types.is_large_string(t): return "VARCHAR"
     if pa.types.is_integer(t): return "BIGINT"
     if pa.types.is_floating(t): return "DOUBLE"
     if pa.types.is_boolean(t): return "BOOLEAN"
@@ -63,9 +62,7 @@ def hf_split_urls(dataset: str, config: str | None, max_files: int) -> tuple[str
     return cfg, {k: _spaced(sorted(v), max_files) for k, v in by.items()}
 
 def check(train: list[str], evals: dict[str, list[str]], entities: list[str] | None, threshold: float) -> dict:
-    from . import scan
     from .scan import connect, overlap_stats
-    scan.CACHE_DIR = None  # the column cache is for the census scripts; the CLI never writes to disk
     cols = read_schema(train[0])
     names = {n for n, _ in cols}
     if entities:
@@ -84,7 +81,7 @@ def check(train: list[str], evals: dict[str, list[str]], entities: list[str] | N
     c = connect(remote=False)
     for e, tier in ents:
         for split, urls in evals.items():
-            st = overlap_stats(c, train, urls, e)
+            st = overlap_stats(c, train, urls, e, cache_dir=None)
             verdict = cardinality_verdict(st["n_train_rows"] - st["n_train_null"], st["n_train_entities"])
             pr = st["pct_test_rows_leaked"] or 0.0
             enforced = tier == "explicit" or verdict == "ok"
@@ -138,7 +135,7 @@ def main(argv=None) -> int:
     except SystemExit as e:
         if isinstance(e.code, str): print(e.code, file=sys.stderr); return 2
         raise
-    except Exception as e:  # unreadable file, schema mismatch, network error: never report as exit 1 (overlap)
+    except Exception as e:
         print(f"error: {type(e).__name__}: {e}", file=sys.stderr); return 2
     _print(report)
     if a.json:

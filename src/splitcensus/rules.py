@@ -2,7 +2,6 @@
 from __future__ import annotations
 import re
 
-# ---- split roles --------------------------------------------------------------------------
 TRAIN_HEADS = {"train", "training"}
 TEST_HEADS = {"test", "testing", "testdev", "testa", "testb"}
 VAL_HEADS = {"validation", "valid", "val", "dev", "development", "eval", "evaluation"}
@@ -19,14 +18,11 @@ def split_role(name: str) -> str | None:
         return "validation"
     return None
 
-# ---- entity column detection --------------------------------------------------------------
-# Tier A: a person (or person-like agent) who produces several samples. Core of the census.
 PERSON_WORDS = {
     "speaker", "spk", "client", "subject", "participant", "patient", "user", "username", "userid",
     "author", "person", "actor", "reader", "worker", "singer", "narrator", "reviewer", "customer",
     "account", "player", "volunteer", "owner", "signer", "writer", "student", "respondent", "annotatee",
 }
-# Tier B: a source/document/object group (several samples share one source).
 SOURCE_WORDS = {
     "session", "recording", "doc", "document", "docid", "article", "repo", "repository", "project",
     "company", "hospital", "site", "channel", "book", "conversation", "dialogue", "dialog", "thread",
@@ -34,7 +30,6 @@ SOURCE_WORDS = {
     "title", "episode", "podcast", "household", "admission", "hadm", "encounter", "visit", "stay",
     "protein", "pdb", "scaffold", "playlist", "artist", "album", "show", "trajectory",
 }
-# Only count these when followed by an id-like suffix (image_id, video_id, question_id ...).
 SUFFIX_ONLY_WORDS = {"image", "video", "question", "camera", "scene", "molecule", "file", "source", "game", "match"}
 ID_SUFFIX = {"id", "ids", "name", "key", "no", "num", "number", "code", "hash"}
 NON_ENTITY_WORDS = {
@@ -81,8 +76,6 @@ def entity_match(name: str, dtype: str) -> tuple[str, str] | None:
         return COMPACT[joined]
     has_suffix = len(toks) > 1 and toks[-1] in ID_SUFFIX
     head = toks[:-1] if has_suffix else toks
-    # The head noun decides: "speaker_id" -> speaker, "company_sector" -> sector (rejected),
-    # "func_path_in_repository" -> path (rejected), "short_book_title" -> title.
     for prep in ("in", "of", "per", "from", "by"):
         if prep in head:
             head = head[: head.index(prep)] or head
@@ -105,7 +98,6 @@ def cardinality_verdict(n_rows: int, n_unique: int, min_unique: int = 5, max_uni
         return "row_unique"
     return "ok"
 
-# ---- modality / domain buckets -------------------------------------------------------------
 MED_WORDS = ("medical", "clinical", "biology", "biomedical", "health", "ecg", "eeg", "emg", "radiology",
              "pathology", "patient", "mimic", "physionet", "chemistry", "protein", "genomic", "dna", "molecul")
 CODE_WORDS = ("code", "programming", "software", "github", "repo")

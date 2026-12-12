@@ -118,14 +118,11 @@ def run(name, kind, X, y, groups, is_eval, seeds=(0, 1, 2, 3, 4), metric="macro_
         res[cond + "_eval_class_l1"] = l1s
         res[cond + "_mean"] = float(np.mean(sc)); res[cond + "_std"] = float(np.std(sc, ddof=1))
     g, rnd = np.array(res["group"]), np.array(res["random"])
-    # Delta 1: official minus entity-disjoint (one-sample t-test of the 5 disjoint scores against the official score)
     res["delta_official_vs_group"] = float(res["official"] - g.mean())
     res["p_official_vs_group"] = float(stats.ttest_1samp(g, res["official"]).pvalue)
-    # 95% CI for Delta 1: combine seed variability of the disjoint mean (t) with the official score's bootstrap SE
     se_g = g.std(ddof=1) / np.sqrt(len(g)); se_o = (hi - lo) / 3.92
     half1 = 1.96 * np.sqrt(se_g ** 2 + se_o ** 2)
     res["delta_official_vs_group_ci95"] = [float(res["delta_official_vs_group"] - half1), float(res["delta_official_vs_group"] + half1)]
-    # Delta 2: random (leaky) minus entity-disjoint on the same pooled rows, paired by seed
     d = rnd - g
     res["delta_random_vs_group"] = float(d.mean())
     half = stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / np.sqrt(len(d))

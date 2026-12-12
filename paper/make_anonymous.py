@@ -25,8 +25,6 @@ def anonymise(tex: str) -> str:
         raise SystemExit("author block not found in main.tex")
     out = out.replace(r"\lhead{\textit{Preprint.}}", r"\lhead{\textit{Preprint. Under review.}}")
     out = out.replace("https://github.com/Climb8r/hf-split-census.git", "https://github.com/<anon>/hf-split-census.git")
-    # De-anonymising disclosures: the Hub discussion was posted under an identifying account, so the
-    # double-blind copy states the discrepancy without saying who was contacted or where.
     for old, new in DEANONYMISING:
         if old not in out:
             raise SystemExit(f"expected passage not found in main.tex: {old[:60]!r}")
