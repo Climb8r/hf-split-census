@@ -31,13 +31,15 @@ Independent Researcher, London, UK\\
 \lhead{\textit{Preprint.}}
 
 \begin{abstract}
-Evaluation splits are routinely checked for duplicated rows, but rarely for duplicated \emph{entities}: the same speaker, user, annotator or source passage on both sides of a train/test boundary.
-We audit the 2,500 most-downloaded datasets on the Hugging Face Hub with a reproducible, column-level pipeline. It finds 65 datasets with an entity-like identifier and a train plus evaluation split, and exact overlap measurement followed by manual review confirms genuine entity overlap in 9 of them.
-These include OpenAssistant, where over 90\% of validation rows come from users who also appear in training, and VoxPopuli, whose Hub-hosted split shares 38--87\% of evaluation speakers with training although its paper describes speaker-disjoint splits.
+Evaluation splits are often checked for duplicated rows but rarely for duplicated \emph{entities}, such as the same speaker, user, annotator or source passage on both sides of a train/test boundary.
+We audit the 2,500 most-downloaded datasets on the Hugging Face Hub with a reproducible, column-level pipeline.
+The pipeline finds 65 datasets that have an entity-like identifier and both a training and an evaluation split, and exact overlap measurement followed by manual review confirms entity overlap in 9 of them.
+In OpenAssistant, over 90\% of validation rows come from users who also appear in training.
+In the Hub copy of VoxPopuli, 38--87\% of evaluation speakers also appear in training, although the VoxPopuli paper describes speaker-disjoint splits.
 We trace each case to its documentation and classify it as undocumented, a side effect of splitting at a different unit, or previously known.
-We then measure score inflation with a controlled, paired protocol: a random holdout versus an entity-disjoint holdout of the same pooled rows, matched in size and class mix, with Holm correction.
-Overlap inflates macro-F1 when entity identity is coupled to the target. Examples are BoolQ ($+4.5$ points, 95\% CI $[3.6, 5.4]$), VoxPopuli-cs ($+5.3$), AMI ($+3.5$) and Freesound tag prediction ($+49.6$, where the label is confounded with uploader identity).
-It has no detectable effect where coupling is weak (OASST1/2 reply quality, VoxPopuli-de).
+We then estimate score inflation by comparing a random holdout with an entity-disjoint holdout of the same pooled rows, using a corrected resampled $t$-test with Holm correction.
+With linear baselines, overlap inflates macro-F1 on BoolQ ($+4.5$ points, 95\% CI $[3.0, 6.0]$) and on a Freesound tag task whose label is confounded with uploader identity ($+49.6$).
+Speaker-gender estimates for VoxPopuli-cs ($+5.3$) and AMI ($+3.5$) are positive but not significant after correction, and OASST1/2 reply quality and VoxPopuli-de show no effect.
 We release the audit table and \code{splitcensus}, a command-line check and CI gate that fails when evaluation rows share entities with training.
 \end{abstract}
 
@@ -47,43 +49,47 @@ In NLP, attention has focused on \emph{row-level} contamination. Examples includ
 
 A subtler failure survives exact deduplication. Every evaluation row may be new and still come from an \emph{entity} the model has already seen: a speaker's voice, an annotator's style, a passage reused under a different question, a capture session's sensor drift.
 When the target correlates with the entity, a model can score well by recognising the entity instead of solving the task. The test then measures interpolation within known entities, not generalisation to new ones.
-Speech corpora have long guarded against this with speaker-disjoint partitions \citep{panayotov2015}. On modern dataset hubs, where datasets are re-hosted, converted and re-split, it is unknown how widely the practice holds.
+Speech corpora have long guarded against this with speaker-disjoint partitions \citep{panayotov2015}. Nobody has measured how widely the practice holds on dataset hubs, where datasets are re-hosted, converted and re-split.
 
 We contribute
 (i)~\textbf{a census} of entity-level split overlap across the 2,500 most-downloaded Hub datasets, with exact counts and manual verification (\S\ref{sec:method}, \S\ref{sec:census});
-(ii)~\textbf{a split-policy audit and a controlled inflation experiment}, which link each overlap to its documentation and estimate its effect on scores (\S\ref{sec:inflation}); and
+(ii)~\textbf{a split-policy audit and a controlled inflation experiment}, which link each overlap to its documentation and estimate its effect on scores of simple baselines (\S\ref{sec:inflation}); and
 (iii)~\textbf{\code{splitcensus}}, an open-source command-line check and GitHub Actions gate for dataset maintainers (\S\ref{sec:tool}).
 
 \section{Method}\label{sec:method}
 \paragraph{Corpus and funnel.}
-We list the top 2,500 datasets by downloads from the Hub API (December 2026), exclude the 373 gated ones, and query the dataset viewer's parquet export \citep{lhoest-etal-2021-datasets} for the rest.
-1,294 have parquet files, and 294 have both a training split and a test or validation split. Split roles come from the first token of the split name, so \code{train.clean.100} is train and \code{validation\_matched} is validation.
+We list the top 2,500 datasets by downloads from the Hub API (December 2026), exclude the 373 gated ones, and query the dataset viewer's parquet export \citep{lhoest-etal-2021-datasets} for the other 2,127.
+Of these, 1,294 have parquet files, and 294 have both a training split and a test or validation split. Split roles come from the first token of the split name, so \code{train.clean.100} is train and \code{validation\_matched} is validation.
 Reading parquet footers for 436 (dataset, config) pairs yields 65 datasets with at least one entity-like column. These give 236 (dataset, config, column, eval split) jobs, all of which completed (Figure~\ref{fig:census}a).
 
 \paragraph{Entity detection.}
 A column is entity-like if its head noun (the last name token before an \code{\_id}/\code{\_name} suffix) is in a fixed vocabulary. \emph{Persons} include speaker, client, user, author, participant and reviewer; \emph{sources} include passage, title, repo, session and scene.
 Row indices, labels, categories, demographic attributes and non-string, non-integer types are excluded.
-A cardinality filter on the training split requires at least 5 distinct values and a distinct-to-row ratio of at most 0.99, which excludes row identifiers. This leaves 48 datasets.
+A cardinality filter on the training split requires at least 5 distinct values and a distinct-to-row ratio of at most 0.99, which excludes row identifiers. This leaves 48 datasets, of which 20 show any overlap and 28 none.
 In positive controls, the pipeline correctly reports LibriSpeech speakers \citep{panayotov2015}, Common Voice~17 clients \citep{ardila-etal-2020-common}, SQuAD titles \citep{rajpurkar-etal-2018-know} and SWE-bench repositories \citep{jimenez2024swebench} as disjoint.
 
 \paragraph{Exact overlap at Hub scale.}
 For each job we read only the candidate column, plus one content column to separate exact duplicates, using \code{pyarrow} HTTP range reads with no read-ahead.
-In our tests this was \app{}25$\times$ faster than DuckDB's \code{httpfs} on audio parquet and transferred \app{}0.23\,MB per shard instead of \app{}25\,MB.
-Values are hashed (MD5 of the trimmed string) per shard as soon as they are read, which keeps memory flat, and overlap is computed exactly in DuckDB.
-Very large splits are capped at 24 evenly spaced shards. Their overlap is then a \emph{lower bound}, and a zero is reported as \q{clean on sampled shards}.
-Of the 20 datasets with any overlap, manual review of raw rows confirmed 9 as genuine (Table~\ref{tab:census}). The other 11 are by design (e.g.\ product-search queries), exact duplicate documents, residual overlaps below 1\% of rows, or false positives from category-like or namespace-colliding columns.
+On one LibriSpeech shard, reading \code{speaker\_id} this way took 2.6\,s, against 69\,s with DuckDB's \code{httpfs}. Disabling \code{fsspec}'s read-ahead cut the transfer from \app{}25\,MB to 0.23\,MB per shard.
+Each shard's values are replaced by the MD5 hash of the trimmed string as soon as they are read, so memory stays flat, and DuckDB computes the overlap exactly.
+Splits with more than 24 shards are sampled at 24 evenly spaced shards. Their overlap is then a \emph{lower bound}, and a zero is reported as \q{clean on sampled shards}.
+Of the 20 datasets with any overlap, manual review of raw rows confirmed 9 as genuine (Table~\ref{tab:census}).
+Of the other 11, one is overlap by design (products recur across product-search queries), 2 are single exact duplicate documents, 2 are residual overlaps below 1\% of rows, 5 are false positives from category-like or namespace-colliding columns, and one could not be verified (Appendix~\ref{app:details}).
 
 \paragraph{Inflation protocol.}
-For each dataset we pool the official training and evaluation rows and fit a deliberately simple CPU model. Text uses TF-IDF (1--2-grams) with logistic regression. Audio uses MFCC statistics (mean and s.d.\ of 20 MFCCs and their deltas) with standardised logistic regression \citep{pedregosa2011scikit,mcfee2015}.
+For each dataset we pool the official training and evaluation rows and fit a simple CPU model. Text uses TF-IDF (1--2-grams) with logistic regression. Audio uses MFCC statistics (mean and s.d.\ of 20 MFCCs and their deltas) with standardised logistic regression \citep{pedregosa2011scikit,mcfee2015}.
 We compare three conditions:
 (1)~the \emph{official} split, scored once with a 1000$\times$ bootstrap CI;
-(2)~an \emph{entity-disjoint} holdout, where entities are visited in seeded random order and accepted only if they reduce the $L_1$ distance between the holdout's per-class counts and the target counts (official evaluation size $\times$ pooled class mix); and
-(3)~a \emph{random} stratified holdout of the same size, which is leaky by construction.
+(2)~an \emph{entity-disjoint} holdout, where entities are visited in seeded random order and join the holdout only if they reduce the $L_1$ distance between the holdout's per-class counts and the target counts (official evaluation size $\times$ pooled class mix); and
+(3)~a \emph{random} stratified holdout of exactly the official evaluation size, which is leaky by construction.
+The greedy holdout approximates the target size and class mix. Appendix~\ref{app:details} reports the sizes and $L_1$ distances it reached.
 Transforms (vectoriser, scaler) are fit on each training part only.
-Our primary estimate is $\D_2 = \text{random} - \text{disjoint}$ on identical rows, paired by seed, with a $t$ 95\% CI and a paired $t$-test, Holm-corrected across the 8 overlapping datasets \citep{holm1979simple}.
-We also report $\D_1 = \text{official} - \text{disjoint}$. It conflates leakage with any distribution shift between the official partitions, as two \emph{mirror} controls show.
+Our primary estimate is $\D_2 = \text{random} - \text{disjoint}$ on the same pooled rows, paired by seed.
+Holdouts drawn from one pool share most of their training rows, so per-seed scores are correlated and a plain paired $t$-test understates the variance.
+We therefore test $\D_2$ with the corrected resampled $t$-test \citep{nadeau2003inference}, which multiplies the variance of the mean over $J$ seeds by $1 + J\,n_\text{test}/n_\text{train}$, and apply Holm correction across the 8 overlapping datasets \citep{holm1979simple}.
+We also report $\D_1 = \text{official} - \text{disjoint}$ as a descriptive quantity without a test. It conflates leakage with any distribution shift between the official partitions, as two \emph{mirror} controls show.
 The mirrors are SQuAD~v2 (article-disjoint) and Common Voice~17~ar (speaker-disjoint), whose official splits are already disjoint. They test whether the protocol detects leakage introduced by a random split.
-We avoided \code{StratifiedGroupKFold}. With label-pure groups (e.g.\ speaker gender), its fold assignment ignores the random seed, giving zero between-seed variance.
+We did not use \code{StratifiedGroupKFold}. With label-pure groups such as speakers in a gender task, its fold assignment ignores the random seed and gives zero between-seed variance.
 
 \section{Census findings and split-policy audit}\label{sec:census}
 \begin{figure}[t]
@@ -94,12 +100,12 @@ We avoided \code{StratifiedGroupKFold}. With label-pure groups (e.g.\ speaker ge
 \end{figure}
 
 \begin{table}[t]
-\caption{Datasets with verified entity overlap between training and an official evaluation split (worst split shown; VoxPopuli per language; \ldots{} abbreviates benjamin-paine). Overlap: overlapping/total evaluation entities (Ent.: as a share). Rows: share of evaluation rows from overlapping entities; $^\ast$lower bound (sampled training shards).
+\caption{Datasets with verified entity overlap between training and an official evaluation split (worst split shown; VoxPopuli per language; \ldots{} abbreviates benjamin-paine). Overlap: overlapping/total evaluation entities (Ent.: as a share). Rows: share of evaluation rows from overlapping entities. $^\ast$Lower bound from 24 sampled training shards. AMI was also sampled in the census; a full read of all 42 training shards gives the same counts.
 Cls.: \textbf{U} undocumented or contradicting the documentation; \textbf{S} side effect of splitting at a different unit; \textbf{K} previously known or documented.}
 \label{tab:census}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{2.4pt}
+\setlength{\tabcolsep}{2.0pt}
 \begin{tabular}{@{}llrrrcl@{}}
 \toprule
 Dataset (Hub id) & Entity & Overlap & Ent.\ & Rows & Cls. & Split unit (source) \\
@@ -108,9 +114,9 @@ OpenAssistant/oasst1 & user & 1878/2210 & 85.0\% & 92.2\% & S & tree \citep{koep
 OpenAssistant/oasst2 & user & 2798/3374 & 82.9\% & 91.1\% & S & tree \\
 facebook/voxpopuli (cs) & speaker & 17/21 & 81.0\% & 77.2\% & U & \q{disjoint speakers} \citep{wang-etal-2021-voxpopuli} \\
 facebook/voxpopuli (de) & speaker & 58/67 & 86.6\% & 77.1\% & U & \q{disjoint speakers} \\
-facebook/voxpopuli (en) & speaker & 38/71 & 53.5\% & 60.5\%$^\ast$ & U & \q{disjoint speakers} \\
+facebook/voxpopuli (en) & speaker & 38/71$^\ast$ & 53.5\% & 60.5\%$^\ast$ & U & \q{disjoint speakers} \\
 CohereLabs/aya\_dataset & annotator & 80/80 & 100\% & 100\% & U & not stated \citep{singh-etal-2024-aya} \\
-\ldots/freesound-laion-640k & uploader & 1498/3859 & 38.8\% & 70.5\%$^\ast$ & U & not stated \citep{wu2023} \\
+\ldots/freesound-laion-640k & uploader & 1498/3859$^\ast$ & 38.8\% & 70.5\%$^\ast$ & U & not stated \citep{wu2023} \\
 google/boolq & passage & 721/2938 & 24.5\% & 29.2\% & S & question \citep{clark-etal-2019-boolq} \\
 aps/super\_glue (boolq) & passage & 720/2939 & 24.5\% & 29.1\% & S & question \\
 edinburghcstr/ami (ihm) & speaker & 2/21 & 9.5\% & 21.5\% & K & meeting \citep{kaldi2019ami} \\
@@ -119,16 +125,16 @@ cvlab/new-york-smells & session & 56/56 & 100\% & 100\% & K & object \citep{ozgu
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:census} and Figure~\ref{fig:census} summarise the nine verified datasets, which fall into three categories.
+Table~\ref{tab:census} and Figure~\ref{fig:census} summarise the nine verified datasets. We sort them into three categories.
 
 \paragraph{Undocumented, or contradicting the documentation.}
 The VoxPopuli paper states that transcribed utterances were split \q{into train, development and test sets with disjoint speakers} \citep{wang-etal-2021-voxpopuli}.
 In the Hub-hosted \code{facebook/voxpopuli}, 38--87\% of evaluation speakers in the Czech, German and English configurations also occur in training. For example, one Czech speaker ID appears in a 2015 training session and a 2018 test session.
-The hosted data alone cannot show whether the original release and the Hub port differ, for instance through a re-mapping of speaker IDs or a re-split. This needs maintainer confirmation, so we report it as a discrepancy, not as an error in the original work.
+The hosted data alone cannot show whether the original release and the Hub port differ, for instance through a re-mapping of speaker IDs or a re-split. We have asked the maintainers on the dataset's Hub discussion page. Until they answer, we report a discrepancy, not an error in the original work.
 The Aya Dataset's 1,750-row human-annotated test set comes entirely from annotators who also contribute training rows, and the documentation does not discuss annotator disjointness. The community re-upload of LAION-Audio-630K's Freesound portion has no split documentation.
 
 \paragraph{Side effects of a different split unit.}
-OpenAssistant splits by conversation tree (95/5) \citep{koepf2023openassistant}. Prolific users contribute to many trees, so more than 90\% of validation messages come from users also present in training.
+OpenAssistant splits by conversation tree (95/5) \citep{koepf2023openassistant}. Frequent contributors write messages in many trees, so more than 90\% of validation messages come from users also present in training.
 BoolQ splits by question \citep{clark-etal-2019-boolq}, and 24.5\% of validation passages also appear in training under a different question. The SuperGLUE copy inherits this.
 
 \paragraph{Previously known.}
@@ -136,7 +142,7 @@ AMI \citep{carletta2006} has two shared speakers (FIE038, MIO036), exactly those
 
 \section{Does entity overlap inflate scores?}\label{sec:inflation}
 \begin{table}[t]
-\caption{Score inflation (macro-F1, points). Disjoint/Random: mean$\pm$s.d.\ over $n$ seeds. $\D_1$: official $-$ disjoint. $\D_2$: random $-$ disjoint on identical rows with paired-$t$ 95\% CI; $p_\text{H}$: Holm-adjusted over the 8 overlapping datasets. Gender is predicted from MFCC statistics; other tasks from text. Mirrors have entity-disjoint official splits. $^a$Label confounded with uploader (36 uploaders hold all positives). $^b$Near-chance task (31 classes); not interpretable.}
+\caption{Score inflation (macro-F1, points). Disjoint/Random: mean$\pm$s.d.\ over $n$ seeds. $\D_1$: official $-$ disjoint (descriptive). $\D_2$: random $-$ disjoint on the same pooled rows, with 95\% CI from the corrected resampled $t$-test; $p_\text{H}$: its $p$-value, Holm-adjusted over the 8 overlapping datasets. Gender is predicted from MFCC statistics; other tasks from text. Mirrors have entity-disjoint official splits. $^a$Label confounded with uploader (36 uploaders hold all positives). $^b$Near-chance task (31 classes); not interpretable.}
 \label{tab:inflation}
 \centering
 \footnotesize
@@ -145,17 +151,17 @@ AMI \citep{carletta2006} has two shared speakers (FIE038, MIO036), exactly those
 \toprule
 Dataset & Task (entity) & $n$ & Official & Disjoint & Random & $\D_1$ & $\D_2$ [95\% CI] & $p_\text{H}$ \\
 \midrule
-BoolQ & yes/no (passage) & 5 & 65.4 & 60.2$\pm$0.7 & 64.7$\pm$0.1 & $+5.1$ & $+4.5$ [3.6, 5.4] & 0.001 \\
-Freesound$^a$ & tag (uploader) & 5 & 98.8 & 49.1$\pm$2.4 & 98.8$\pm$0.2 & $+49.7$ & $+49.6$ [46.9, 52.4] & $<$0.001 \\
-VoxPopuli cs & gender (speaker) & 20 & 94.0 & 91.3$\pm$5.1 & 96.6$\pm$0.5 & $+2.7$ & $+5.3$ [2.9, 7.6] & 0.001 \\
-VoxPopuli de & gender (speaker) & 20 & 91.0 & 91.5$\pm$1.9 & 91.8$\pm$0.5 & $-0.5$ & $+0.3$ [$-0.5$, 1.2] & 0.75 \\
-AMI ihm & gender (speaker) & 20 & 87.1 & 85.4$\pm$2.1 & 88.9$\pm$0.9 & $+1.7$ & $+3.5$ [2.4, 4.5] & $<$0.001 \\
-OASST1 & quality (author) & 5 & 62.7 & 64.0$\pm$1.2 & 63.4$\pm$0.5 & $-1.3$ & $-0.6$ [$-1.8$, 0.6] & 0.75 \\
-OASST2 & quality (author) & 5 & 63.8 & 65.8$\pm$1.7 & 64.9$\pm$0.5 & $-1.9$ & $-0.9$ [$-3.4$, 1.6] & 0.75 \\
-NY Smells$^b$ & material (session) & 5 & 2.7 & 3.5$\pm$0.5 & 5.7$\pm$0.9 & $-0.8$ & $+2.2$ [1.3, 3.0] & 0.008 \\
+BoolQ & yes/no (passage) & 5 & 65.4 & 60.2$\pm$0.7 & 64.7$\pm$0.1 & $+5.1$ & $+4.5$ [3.0, 6.0] & 0.008 \\
+Freesound$^a$ & tag (uploader) & 5 & 98.8 & 49.1$\pm$2.4 & 98.8$\pm$0.2 & $+49.7$ & $+49.6$ [45.0, 54.3] & $<$0.001 \\
+VoxPopuli cs & gender (speaker) & 20 & 94.0 & 91.3$\pm$5.1 & 96.6$\pm$0.5 & $+2.7$ & $+5.3$ [$-0.7$, 11.2] & 0.40 \\
+VoxPopuli de & gender (speaker) & 20 & 90.9 & 91.5$\pm$1.9 & 91.8$\pm$0.5 & $-0.5$ & $+0.3$ [$-2.4$, 3.0] & 0.90 \\
+AMI ihm & gender (speaker) & 20 & 87.1 & 85.4$\pm$2.1 & 88.8$\pm$0.9 & $+1.7$ & $+3.5$ [$-0.6$, 7.5] & 0.40 \\
+OASST1 & quality (author) & 5 & 62.7 & 64.0$\pm$1.2 & 63.4$\pm$0.5 & $-1.3$ & $-0.6$ [$-2.0$, 0.8] & 0.90 \\
+OASST2 & quality (author) & 5 & 63.8 & 65.8$\pm$1.7 & 64.9$\pm$0.5 & $-1.9$ & $-0.9$ [$-3.7$, 1.9] & 0.90 \\
+NY Smells$^b$ & material (session) & 5 & 2.7 & 3.5$\pm$0.5 & 5.7$\pm$0.9 & $-0.8$ & $+2.2$ [1.0, 3.4] & 0.040 \\
 \midrule
-SQuAD v2 & answerable (article) & 5 & 48.1 & 53.1$\pm$0.7 & 64.6$\pm$0.5 & $-5.1$ & $+11.5$ [10.3, 12.6] & -- \\
-Common Voice ar & gender (speaker) & 5 & 75.6 & 92.6$\pm$1.8 & 94.1$\pm$0.5 & $-17.0$ & $+1.5$ [$-1.0$, 4.1] & -- \\
+SQuAD v2 & answerable (article) & 5 & 48.1 & 53.1$\pm$0.7 & 64.6$\pm$0.5 & $-5.1$ & $+11.5$ [10.1, 12.8] & -- \\
+Common Voice ar & gender (speaker) & 5 & 75.6 & 92.6$\pm$1.8 & 94.1$\pm$0.5 & $-17.0$ & $+1.5$ [$-3.9$, 7.0] & -- \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -163,40 +169,49 @@ Common Voice ar & gender (speaker) & 5 & 75.6 & 92.6$\pm$1.8 & 94.1$\pm$0.5 & $-
 \begin{figure}[t]
 \centering
 \includegraphics[width=\linewidth]{figures/fig2_inflation_delta.pdf}
-\caption{Inflation estimates with 95\% CIs. \textbf{(a)}~Official split minus entity-disjoint holdout. \textbf{(b)}~Random minus entity-disjoint holdout on identical rows (primary estimate). Diamonds: mirror controls. Stars: unadjusted $p$; Holm-adjusted values are in Table~\ref{tab:inflation}.}
+\caption{Inflation estimates with 95\% CIs. \textbf{(a)}~Official split minus entity-disjoint holdout (descriptive). \textbf{(b)}~Random minus entity-disjoint holdout on the same pooled rows (primary estimate), with corrected resampled $t$ CIs. Diamonds: mirror controls. Stars in (b): Holm-adjusted corrected $p$ (mirrors unadjusted).}
 \label{fig:inflation}
 \end{figure}
 
 We evaluate eight overlapping datasets across text, speech and sensor modalities, plus two mirrors (Table~\ref{tab:inflation}, Figure~\ref{fig:inflation}). Aya is excluded because its only clean label (language) is trivially predictable.
 
-\paragraph{Inflation tracks entity--target coupling.}
-BoolQ's passage overlap inflates macro-F1 by $+4.5$ points ($[3.6, 5.4]$, $p_\text{H}=0.001$). The official split shows a similar gap ($\D_1=+5.1$), so the published dev score of a bag-of-words baseline is noticeably optimistic.
-Speaker gender, which is constant within an entity, is inflated for VoxPopuli-cs ($+5.3$) and AMI ($+3.5$), both significant after correction.
-Freesound tag prediction falls from 98.8 to 49.1 macro-F1, roughly the score of always predicting the majority class, once uploaders are held out. This is an extreme shortcut: the target tag (\emph{multisample}) is used almost only by a few uploaders whose boilerplate descriptions identify them.
-OASST reply quality, by contrast, shows no inflation; the point estimates are slightly negative and not significant. Knowing an author does not help predict the rated quality of their next reply.
-VoxPopuli-de is also null ($+0.3$, $[-0.5, 1.2]$) even though 54\% of its official evaluation rows come from overlapping speakers. With 283 sampled speakers, speaker-specific cues add little to the gender signal.
+\paragraph{Inflation depends on entity--target coupling.}
+BoolQ's passage overlap inflates macro-F1 by $+4.5$ points ($[3.0, 6.0]$, $p_\text{H}=0.008$). The official split shows a similar gap ($\D_1=+5.1$), so the official development score of a bag-of-words baseline overstates its score on unseen passages by about 5 points.
+Speaker gender is constant within a speaker, so we expected inflation on the speech datasets. The point estimates are positive for VoxPopuli-cs ($+5.3$) and AMI ($+3.5$), but neither is significant after the variance correction ($p_\text{H}=0.40$ for both).
+VoxPopuli-cs has only 68 speakers, and its entity-disjoint holdouts range from 1,126 to 1,708 rows, so its disjoint score varies widely across seeds (s.d.\ 5.1).
+Freesound tag prediction falls from 98.8 to 49.1 macro-F1 once uploaders are held out. Always predicting the majority class scores 46.7.
+Only 36 uploaders use the target tag (\emph{multisample}, the most frequent training tag), and one of them accounts for 60\% of positive rows. Their boilerplate descriptions identify them, so the model can recognise the uploader instead of the tag. We treat this case as an extreme shortcut, not as a typical effect size.
+OASST reply quality shows no inflation. Both point estimates are slightly negative and not significant, so with this model, knowing an author does not help predict the rated quality of their next reply.
+VoxPopuli-de is also null ($+0.3$, $[-2.4, 3.0]$) although 54\% of its official evaluation rows come from overlapping speakers. With 283 sampled speakers, speaker-specific cues add little to the gender signal.
 
 \paragraph{Controls.}
-On SQuAD~v2, replacing the official article-disjoint split with a random one inflates answerability prediction by $+11.5$ points, which confirms that the protocol detects the leakage it introduces. On Common Voice~ar the effect is small and not significant ($+1.5$).
-In both mirrors $\D_1$ is strongly \emph{negative} although their official splits contain no leakage. The official evaluation sets differ in distribution (SQuAD~v2's development set has a different answerable ratio from training, and Common Voice test clips differ in recording conditions). This is why $\D_2$, not $\D_1$, is our estimate of leakage.
+On SQuAD~v2, replacing the official article-disjoint split with a random one inflates answerability prediction by $+11.5$ points ($[10.1, 12.8]$), so the protocol detects the leakage it introduces. On Common Voice~ar the effect is small and not significant ($+1.5$, $[-3.9, 7.0]$).
+In both mirrors $\D_1$ is strongly \emph{negative} although their official splits contain no leakage. SQuAD~v2's development set has a higher share of unanswerable questions than its training set. The Common Voice~ar test set scores 17 points lower than the disjoint holdouts for reasons we did not investigate.
+For this reason we use $\D_2$, not $\D_1$, as the estimate of leakage.
 
 \paragraph{Statistical notes.}
-The audio datasets were first run with 5 seeds, giving positive but non-significant $\D_2$ ($+6.1$, $+1.4$, $+2.3$). We then reran them with 20 seeds, of which seeds 0--4 are a subset.
-Because seeds were added after the 5-seed results were seen, these three $p$-values should be read together with their CIs and not as pre-registered tests; both runs are released.
-Seeds resample the split, not the data. The audio sets are fixed, deterministic samples of \app{}5.5k clips, so the CIs exclude data-sampling variance.
+The audio datasets were first run with 5 seeds, which gave positive but non-significant $\D_2$ ($+6.1$, $+1.4$, $+2.3$; plain paired $t$, Holm $p \ge 0.42$). We then reran them with 20 seeds, of which seeds 0--4 are the original runs.
+We added seeds after seeing the 5-seed results, so the 20-seed tests are not pre-registered. Both runs are released, and VoxPopuli-cs and AMI are non-significant under the corrected test in either case.
+A plain paired $t$-test on the 20 seeds would call both significant (Holm $p=0.001$ and $p<0.001$). We report the corrected test because the plain test ignores the correlation between holdouts.
+Seeds resample the split, not the data. The audio sets are fixed, deterministic samples of 2,902--6,526 clips, so the CIs exclude data-sampling variance.
+New York Smells stays in the Holm family although its scores are near chance.
 
 \section{Tooling: \code{splitcensus} as a CI gate}\label{sec:tool}
-We release the census pipeline and a one-line check:
+We release the census pipeline and a one-line check. On AMI, reading all 42 training shards reproduces the census counts (output lines wrapped):
 \begin{Verbatim}[fontsize=\footnotesize,frame=single,xleftmargin=2mm,xrightmargin=2mm]
 $ splitcensus check --hf edinburghcstr/ami --config ihm \
       --entity speaker_id --max-files 0
-[ok]   speaker_id  train vs test        entities 0/16 (0.0%)
-[FAIL] speaker_id  train vs validation  entities 2/21 (9.5%),
-                                        rows 2818/13098 (21.5%)
-RESULT: FAIL                                            # exit code 1
+edinburghcstr/ami [ihm] splits: test(4 files), train(42 files),
+    validation(5 files)
+[ok] speaker_id  train vs test  entities leaked 0/16 (0.0%),
+    rows leaked 0/12643 (0.0%)
+[FAIL] speaker_id  train vs validation  entities leaked 2/21 (9.5%),
+    rows leaked 2818/13098 (21.5%)
+RESULT: FAIL                                         # exit code 1
 \end{Verbatim}
 It accepts Hub datasets (\code{-{}-hf}) or local and remote parquet files (\code{-{}-train}/\code{-{}-eval}), and auto-detects entity columns unless \code{-{}-entity} is given.
-The exit code is 0 when at most \code{-{}-max-rows-leaked} of evaluation rows share an entity with training, 1 otherwise and 2 on errors, so the check can gate pull requests that change data:
+Columns passed with \code{-{}-entity} are always enforced. Auto-detected columns that fail the cardinality filter are reported but not enforced.
+The exit code is 0 when at most \code{-{}-max-rows-leaked} of evaluation rows share an entity with training and 1 otherwise. It is 2 on errors, including unreadable files, an entity column missing from an evaluation file, and a dataset with no entity column. A CI job can therefore gate pull requests that change data:
 \begin{Verbatim}[fontsize=\footnotesize,frame=single,xleftmargin=2mm,xrightmargin=2mm]
 - run: pip install "git+https://github.com/Climb8r/hf-split-census.git"
 - run: splitcensus check --train data/train.parquet \
@@ -206,28 +221,30 @@ The exit code is 0 when at most \code{-{}-max-rows-leaked} of evaluation rows sh
 The repository contains a ready-to-copy GitHub Actions workflow, the full census table, the split-policy audit with verbatim documentation quotes, and scripts and seeds that reproduce every number in this paper.
 
 \section{Limitations and responsible disclosure}\label{sec:limits}
-\textbf{Recall.} Detection is name-based. Identifiers in uninformatively named columns, or implicit entities (e.g.\ speakers encoded only in file paths), are missed, so 9 is a lower bound on prevalence and recall is not measured.
-\textbf{Coverage.} Only the 2,500 most-downloaded datasets are studied. Gated datasets (373) and datasets without a parquet export (372) are excluded.
+\textbf{Recall.} Detection is name-based. Identifiers in uninformatively named columns, or implicit entities such as speakers encoded only in file paths, are missed. The count of 9 is therefore a lower bound on prevalence, and recall is not measured.
+\textbf{Coverage.} Only the 2,500 most-downloaded datasets are studied. Gated datasets (373) and datasets without a parquet export (833, of which 372 returned a viewer error) are excluded.
 \textbf{Sampling.} Splits larger than 24 shards are sampled, so their overlap figures are lower bounds (marked in Table~\ref{tab:census}).
-\textbf{Models.} Our inflation estimates come from linear CPU baselines. Large neural models can memorise entity cues more effectively, so effect sizes may differ in either direction for state-of-the-art systems, and we make no claims about other published results.
-\textbf{Tasks.} The audio tasks predict speaker gender, which is constant within an entity and thus a best case for leakage. Task choices were fixed in code before the experiments ran (e.g.\ the most frequent Freesound tag), but other tasks will behave differently.
-\textbf{Disclosure.} Calling an overlap \q{unintended} requires knowing what the creators intended. We therefore quote each dataset's documentation verbatim in the released audit, describe discrepancies rather than errors, and will contact maintainers (VoxPopuli's Hub port in particular) before any public attribution. We release only aggregate counts and hashed identifiers, and no personal data beyond the pseudonymous IDs already published by dataset creators.
+\textbf{Models.} Our inflation estimates come from linear CPU baselines. Large neural models can memorise entity cues more effectively, so effect sizes may differ in either direction for state-of-the-art systems. We make no claims about other published results.
+\textbf{Statistics.} The corrected resampled $t$-test is an approximation for correlated holdouts, and the greedy entity-disjoint holdout only approximates the target size and class mix (Appendix~\ref{app:details}). The 20-seed audio reruns were not pre-registered. $\D_1$ is descriptive because it mixes leakage with distribution shift.
+\textbf{Tasks.} The audio tasks predict speaker gender, which is constant within an entity and thus a best case for leakage. Tasks were chosen by fixed rules, such as the most frequent Freesound training tag, but were not pre-registered, and other tasks will behave differently.
+\textbf{Disclosure.} Calling an overlap \q{unintended} requires knowing what the creators intended. We therefore quote each dataset's documentation verbatim in the released audit and describe discrepancies rather than errors. For VoxPopuli we have contacted the maintainers through the Hub before submission. We release only aggregate counts and hashed identifiers, and no personal data beyond the pseudonymous IDs already published by dataset creators.
 
 \bibliography{references}
 \bibliographystyle{iclr2025_conference}
 
 \appendix
-\section{Additional details}
+\section{Additional details}\label{app:details}
 \paragraph{Exclusions among the 20 overlapping datasets.}
-2 by design (e.g.\ product-search queries shared across splits); 2 exact duplicate documents; 2 minor residual overlaps; 5 false positives (category-like columns, name collisions, or ID namespaces restarting per split); 1 unverified. Per-case notes are in \code{data/manual\_review.json}.
+One by design (\code{tasksource/esci}: products recur across queries, flagged on two columns), 2 exact duplicate documents (one page or article each), 2 residual overlaps (0.06\% and 0.5--0.7\% of evaluation rows), 5 false positives (3 category-like columns, one title collision and one ID namespace that restarts per category) and one we could not verify (nested array column). Per-case notes are in \code{data/manual\_review.json}.
 
 \paragraph{Experimental data.}
 \emph{Text.} BoolQ: 12,697 rows, 10,144 passages. OASST1/2: assistant replies with a quality rating, 54,872 and 84,001 rows; label = quality above the training median. SQuAD~v2: 142,192 rows, 477 articles. Freesound metadata: 18,399 rows from 40 of 1,352 training shards and 12 of 123 test shards.
 \emph{Audio} (first 8\,s at 16\,kHz; 80-dimensional MFCC statistics). VoxPopuli cs: 5,573 clips, 68 speakers. VoxPopuli de: 6,526 clips, 283 speakers. AMI ihm, train vs.\ validation: 5,547 clips, 165 speakers. Common Voice~17 ar: 2,902 clips, 287 speakers. All are drawn from evenly spaced parquet row groups.
 \emph{Sensor.} New York Smells: 32-dimensional smellprint vectors for the 31 material classes with at least 30 samples (6,666 samples, 58 sessions).
-The entity-disjoint holdout matched the pooled class mix to within $L_1 \le 0.04$ on every dataset except New York Smells ($0.24$; few sessions, many classes).
+\emph{Holdout quality.} The mean $L_1$ distance between the entity-disjoint holdout's class mix and the pooled class mix was at most 0.044 on every dataset except New York Smells (0.24; few sessions, many classes). The largest single-seed value elsewhere was 0.19 (VoxPopuli-cs).
+Per-seed entity-disjoint holdouts exceeded the target size by at most 4\% on BoolQ, VoxPopuli-de, AMI and OASST2. They exceeded it by up to 8\% on OASST1 and SQuAD~v2, 13\% on Common Voice~ar, 22\% on New York Smells and 52\% on VoxPopuli-cs (68 speakers). Freesound ranged from $-1\%$ to $+3\%$. Random holdouts always have the target size.
 
 \paragraph{Reproducibility.}
-All stages are resumable and deterministic, and run on an 8-core CPU machine without a GPU. The full inflation suite takes under an hour. Unit tests cover the detection rules, the overlap computation, the holdout procedure and the CLI.
+All stages are resumable and deterministic, and run on an 8-core CPU machine without a GPU. The full inflation suite takes under an hour. Unit tests cover the detection rules, the overlap computation, the holdout procedure, the corrected test, the CLI exit codes and the numbers in Table~\ref{tab:inflation}.
 
 \end{document}

@@ -28,7 +28,7 @@ It accompanies the paper *When Train and Test Share People: A Census of Entity-L
 | File | Rows | Contents |
 |---|---|---|
 | `census_results.csv` | 236 | One row per (dataset, config, entity column, eval split) job: entity counts, overlapping entities, leaked eval rows, exact-duplicate breakdown, sampling flags, cardinality verdict, manual verdict and notes |
-| `phase2_inflation_results.csv` | 10 | Score-inflation experiments: official vs entity-disjoint vs random holdouts, Δ estimates, 95% CIs, paired t-tests, Holm-adjusted p-values |
+| `phase2_inflation_results.csv` | 10 | Score-inflation experiments: official vs entity-disjoint vs random holdouts, Δ estimates, 95% CIs, plain and corrected (Nadeau-Bengio) resampled t-tests, Holm-adjusted p-values, holdout sizes |
 | `paper_split_audit.json` | 7 entries | Split-policy audit for the verified overlaps, with each dataset's paper or card quoted verbatim and a taxonomy label (undocumented / secondary-unit side effect / previously known) |
 | `funnel.json` | – | Census funnel counts |
 

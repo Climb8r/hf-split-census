@@ -40,3 +40,15 @@ def test_group_holdout_matches_size_and_classes():
     assert not set(groups[tr]) & set(groups[te])
     assert abs(len(te) - 1000) < 60
     assert abs(y[te].mean() - y.mean()) < 0.02
+
+
+def test_corrected_paired_t_reduces_to_paired_t_and_widens():
+    from scipy import stats
+    from splitcensus.experiments import corrected_paired_t
+    d = np.array([0.05, 0.03, 0.06, 0.02, 0.04, 0.07, 0.01, 0.05])
+    m, ci, p = corrected_paired_t(d, n_train=1e12, n_test=1.0)   # ratio -> 0: plain paired t
+    assert abs(p - stats.ttest_1samp(d, 0).pvalue) < 1e-9
+    m2, ci2, p2 = corrected_paired_t(d, n_train=4000, n_test=1000)
+    assert m2 == m and p2 > p and (ci2[1] - ci2[0]) > (ci[1] - ci[0])
+    # width grows by sqrt(1 + J * n_test / n_train)
+    assert abs((ci2[1] - ci2[0]) / (ci[1] - ci[0]) - np.sqrt(1 + len(d) * 0.25)) < 1e-9

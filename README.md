@@ -1,6 +1,6 @@
 # splitcensus
 
-Checks whether the **same people or sources** (speakers, users, annotators, passages, sessions) appear in both the training and evaluation splits of a dataset. It includes a census of the 2,500 most-downloaded Hugging Face Hub datasets, a controlled score-inflation study, and a CLI and CI gate.
+Checks whether the same people or sources (speakers, users, annotators, passages, sessions) appear in both the training and evaluation splits of a dataset. The repository has a census of the 2,500 most-downloaded Hugging Face Hub datasets, a score-inflation study with linear baselines, and a CLI that can gate CI.
 
 **Hugging Face dataset:** [https://huggingface.co/datasets/Climb8r/hf-split-census](https://huggingface.co/datasets/Climb8r/hf-split-census)
 
@@ -14,7 +14,13 @@ splitcensus check --hf edinburghcstr/ami --config ihm --entity speaker_id --max-
 # Local or remote parquet files
 splitcensus check --train train.parquet --eval test.parquet --entity speaker_id --json report.json
 ```
-The exit code is 0 when no eval rows share an entity with train (or no more than `--max-rows-leaked`), 1 when they do, and 2 on errors. A GitHub Actions template is in `.github/workflows/split-check.yml`.
+Exit codes:
+
+* `0`: at most `--max-rows-leaked` (default 0) of eval rows share an entity with train.
+* `1`: more eval rows than that share an entity with train.
+* `2`: an error. Errors include an unreadable file, an entity column missing from an eval file, no entity column found, and a threshold outside 0 to 1.
+
+Columns passed with `--entity` are always enforced. Auto-detected columns with fewer than 5 distinct train values, or almost one row per value, are reported as `skip` and not enforced. A GitHub Actions template is in `.github/workflows/split-check.yml`.
 
 ## Citation
 ```bibtex
@@ -31,9 +37,9 @@ The exit code is 0 when no eval rows share an entity with train (or no more than
 
 ## Census details
 
-Phase 1 census (run 12 Dec 2026, Europe/London). It answers this question: in the most-downloaded public datasets,
-how often does the same **person** (speaker, user, author, annotator) or **source** (passage, session, repo, scene)
-appear in both the official training split and an official evaluation split?
+The Phase 1 census ran on 12 Dec 2026. It measures how often the same person (speaker, user, author, annotator) or source
+(passage, session, repo, scene) appears in both the official training split and an official evaluation split of the
+most-downloaded public datasets.
 
 ## Pipeline (all stages resumable, checkpoints in data/checkpoints/)
 | Stage | Script | What it does |
@@ -60,12 +66,12 @@ appear in both the official training split and an official evaluation split?
   Closed-set tasks (speaker identification and similar) are flagged from Hub task tags and ClassLabel features. Among the overlapping rows, none was closed-set.
 
 ## Engineering notes
-* DuckDB httpfs took 69 s to read one speaker_id column from a LibriSpeech shard; pyarrow range reads took 2.6 s. fsspec's default 1 MB read-ahead had pulled in about 25 MB of neighbouring audio per shard, so we use cache_type="none" (0.23 MB per shard).
+* DuckDB httpfs took 69 s to read one speaker_id column from a LibriSpeech shard, and pyarrow range reads took 2.6 s. fsspec's default 1 MB read-ahead pulled in about 25 MB of neighbouring audio per shard, so the scanner uses cache_type="none" (0.23 MB per shard).
 * Hashing per shard keeps memory flat. The first run was OOM-killed at 13.8 GB when a job held raw passage text in memory.
 * Positive controls behaved as expected: LibriSpeech speakers, Common Voice 17 clients, SQuAD titles and contexts, and SWE-bench repos are disjoint; CodeSearchNet is repo-disjoint up to 4 repos.
 
 ## Limitations
-* The census covers only the top 2,500 datasets by downloads: 373 gated ones are excluded, 365 return 501 from the viewer, and 7 returned 503.
+* The census covers only the top 2,500 datasets by downloads. It excludes 373 gated datasets and 833 without a parquet export (365 returned 501 from the viewer, 7 returned 503, and 461 returned no parquet files).
 * Entity detection is name-based, so an entity column with an uninformative name is missed (recall is not measured).
 * Sampled shards give lower bounds.
 * Whether an overlap is "unintended" still has to be checked against each dataset's paper before it is claimed publicly.
@@ -87,14 +93,23 @@ pytest -q
     .venv/bin/python scripts/07_run_inflation.py        # -> data/phase2/results.jsonl (resumable)
     .venv/bin/python scripts/08_results_and_figures.py  # -> data/phase2_inflation_results.{csv,json}, figures/fig1_*, fig2_*
 
-Design (src/splitcensus/experiments.py): for each dataset we score (1) the official split once (1000x bootstrap CI),
-(2) an entity-disjoint holdout and (3) a stratified random (leaky) holdout of the pooled official train+eval rows, each
-matched to the official eval size and class mix, over 5 seeds. Delta1 = official - disjoint (one-sample t). Delta2 = random -
-disjoint on the same rows (paired t, Holm across the 8 leaky datasets). Vectorizers/scalers are fitted inside each training part only.
-Models are deliberately simple (TF-IDF+LR for text, MFCC statistics + LR for audio) so the measured effect is the split, not the model.
-Delta1 mixes leakage with any shift between the official splits (e.g. different years or recording conditions); Delta2 isolates leakage.
-sklearn's StratifiedGroupKFold was not used: with label-pure groups (speaker gender) its folds ignore random_state.
-An earlier run with it is kept for transparency in data/phase2/results_v1_sgkf.jsonl.
+Design (src/splitcensus/experiments.py). For each dataset the harness pools the official train and eval rows and scores three conditions:
+
+1. The official split, once, with a 1000x bootstrap CI.
+2. An entity-disjoint holdout. A seeded greedy pass adds whole entities until the holdout approaches the official eval size and class mix. Achieved sizes and class-mix L1 distances are in the CSV (`disjoint_eval_size_min/max`, `disjoint_eval_class_l1`, `disjoint_eval_class_l1_max`).
+3. A stratified random holdout of exactly the official eval size. It is leaky by construction.
+
+Each condition runs over 5 seeds (20 for VoxPopuli cs/de and AMI). Vectorizers and scalers are fitted on each training part only.
+The models are TF-IDF with logistic regression for text and MFCC statistics with logistic regression for audio.
+
+* Delta2 = random - disjoint on the same pooled rows, paired by seed. It is the primary estimate. The paper tests it with the
+  Nadeau-Bengio corrected resampled t-test (`corrected_paired_t`, columns `d2c_ci_lo/hi`, `p_d2_corrected`, `p_d2c_holm`) and Holm correction
+  across the 8 leaky datasets. The plain paired t-test columns (`d2_ci_lo/hi`, `p_d2_paired_t`, `p_d2_holm`) are kept for comparison. The plain test
+  ignores that holdouts share training rows, and it calls VoxPopuli-cs and AMI significant where the corrected test does not.
+* Delta1 = official - disjoint. It mixes leakage with any shift between the official splits, so the paper reports it without a test.
+
+sklearn's StratifiedGroupKFold was not used. With label-pure groups (speaker gender) its folds ignore random_state.
+An earlier run with it is kept in data/phase2/results_v1_sgkf.jsonl.
 
 Split-policy audit with citations: data/paper_split_audit.json.
 
@@ -104,10 +119,9 @@ Split-policy audit with citations: data/paper_split_audit.json.
     splitcensus check --train train.parquet --eval test.parquet --entity speaker_id
     splitcensus check --hf edinburghcstr/ami --config ihm --entity speaker_id --max-files 0   # exit 1: FIE038, MIO036 shared
 
-The exit code is 1 when more than --max-rows-leaked (default 0) of eval rows share an entity with train. A GitHub Actions template is in
-.github/workflows/split-check.yml.
+See the Quickstart for exit codes.
 
 ## Phase 3 additions
 * The audio inflation runs (VoxPopuli cs/de, AMI) use 20 seeds (`scripts/07b_rerun_seeds.py 20 voxpopuli_cs voxpopuli_de ami_ihm`); the 5-seed run is kept in `data/phase2/results_5seed_backup.jsonl`.
-* Paper: `cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main` (ICLR 2025 style files are included). Every BibTeX entry was taken from the ACL Anthology, DOI content negotiation or arXiv metadata, or written by hand from the publisher's page (Holm 1979, JMLR scikit-learn).
-* Release: `release/HF_DATASET_CARD.md` is the dataset card draft (not yet uploaded to the Hub).
+* Paper: edit only `paper/main.tex`. Run `python paper/make_anonymous.py` to regenerate the double-blind `paper/main_anonymous.tex`; the script stops if a name or repo URL remains. Build each with `pdflatex X && bibtex X && pdflatex X && pdflatex X` in `paper/` (ICLR 2025 style files are included). `tests/test_paper_numbers.py` checks Table 2 in both files against `data/phase2_inflation_results.csv`. Every BibTeX entry was taken from the ACL Anthology, DOI content negotiation or arXiv metadata, or written by hand from the publisher's page (Holm 1979, JMLR scikit-learn).
+* Release: `release/HF_DATASET_CARD.md` is the card of the published dataset at https://huggingface.co/datasets/Climb8r/hf-split-census.

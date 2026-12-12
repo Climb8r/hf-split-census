@@ -52,7 +52,7 @@
    "caveat": "Passage overlap is not mentioned; whether it was considered is unknown. We have not checked the literature exhaustively for prior reports."
   },
   {
-   "dataset": "CohereForAI/aya_dataset",
+   "dataset": "CohereLabs/aya_dataset",
    "entity": "user_id (annotator)",
    "census_overlap": "100% of test annotators also in train",
    "classification": "undocumented_unintended",

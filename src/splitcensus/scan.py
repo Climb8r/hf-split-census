@@ -66,7 +66,8 @@ def _hash_table(t, cols):
     con = duckdb.connect()
     con.register("t", t)
     sel = ", ".join(f"md5(NULLIF(trim(CAST({q(cn)} AS VARCHAR)), '')) AS {q(cn)}" for cn in cols)
-    out = con.execute(f"SELECT {sel} FROM t").to_arrow_table()
+    rel = con.sql(f"SELECT {sel} FROM t")
+    out = rel.to_arrow_table() if hasattr(rel, "to_arrow_table") else rel.arrow()
     con.close()
     return out.read_all() if hasattr(out, "read_all") else out
 

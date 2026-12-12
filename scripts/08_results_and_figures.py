@@ -17,6 +17,18 @@ def holm(p):
     return adj
 
 # ---------------- results table ----------------
+import sys; sys.path.insert(0, str(ROOT / "src"))
+from splitcensus.experiments import corrected_paired_t
+
+def _corrected(r):
+    """Nadeau-Bengio corrected resampled t for Delta 2 (recomputed from the per-seed scores)."""
+    d = np.array(r["random"]) - np.array(r["group"])
+    n_test = float(np.mean(r["group_eval_sizes"] + r["random_eval_sizes"]))
+    _, ci, p = corrected_paired_t(d, r["n_rows"] - n_test, n_test)
+    return dict(d2c_ci_lo=ci[0], d2c_ci_hi=ci[1], p_d2_corrected=p,
+                disjoint_eval_size_min=min(r["group_eval_sizes"]), disjoint_eval_size_max=max(r["group_eval_sizes"]),
+                disjoint_eval_class_l1_max=float(np.max(r["group_eval_class_l1"])))
+
 R = [json.loads(l) for l in (D / "phase2/results.jsonl").read_text().splitlines()]
 rows = []
 for r in R:
@@ -34,21 +46,23 @@ for r in R:
                      delta_random_minus_disjoint=r["delta_random_vs_group"],
                      d2_ci_lo=r["delta_random_vs_group_ci95"][0], d2_ci_hi=r["delta_random_vs_group_ci95"][1],
                      p_d2_paired_t=r["p_random_vs_group_paired"],
+                     **_corrected(r),
                      disjoint_eval_class_l1=float(np.mean(r["group_eval_class_l1"])),
                      sampling=json.dumps(m.get("sampling")) if m.get("sampling") else "full splits"))
 T = pd.DataFrame(rows)
 lk = T.role == "leaky"
-T.loc[lk, "p_d2_holm"] = holm(T.loc[lk, "p_d2_paired_t"]); T.loc[lk, "p_d1_holm"] = holm(T.loc[lk, "p_d1_one_sample_t"])
+T.loc[lk, "p_d2_holm"] = holm(T.loc[lk, "p_d2_paired_t"]); T.loc[lk, "p_d2c_holm"] = holm(T.loc[lk, "p_d2_corrected"]); T.loc[lk, "p_d1_holm"] = holm(T.loc[lk, "p_d1_one_sample_t"])
 order = ["boolq", "freesound", "voxpopuli_cs", "voxpopuli_de", "ami_ihm", "oasst1", "oasst2", "new_york_smells", "squad_v2_mirror", "common_voice_ar_mirror"]
 T["o"] = T.dataset.map({k: i for i, k in enumerate(order)}); T = T.sort_values("o").drop(columns="o")
 T.to_csv(D / "phase2_inflation_results.csv", index=False)
 (D / "phase2_inflation_results.json").write_text(json.dumps(dict(
     design=dict(seeds="0..4 (5 seeds); 0..19 (20 seeds) for voxpopuli_cs, voxpopuli_de, ami_ihm", model_text="TF-IDF(1-2gram, min_df=2, 200k) + LogisticRegression(C=2, balanced)",
                 model_dense="StandardScaler + LogisticRegression(C=1, balanced)", metric="macro-F1",
-                disjoint="seeded greedy entity-disjoint holdout of the pooled official train+eval rows, size and class mix matched to the official eval split",
+                disjoint="seeded greedy entity-disjoint holdout of the pooled official train+eval rows, target size and class mix from the official eval split (achieved sizes and L1 are reported per dataset)",
                 random="stratified random holdout of the same size (leaky by construction)",
                 delta1="official - disjoint mean; 95% CI combines bootstrap SE of the official score and t-SE of the disjoint mean; one-sample t-test",
                 delta2="random - disjoint, paired by seed; t 95% CI; paired t-test; Holm correction across the 8 leaky datasets",
+                delta2_corrected="same differences; Nadeau-Bengio corrected resampled t (variance x (1/J + n_test/n_train)); 95% CI; Holm across the 8 leaky datasets. Primary test in the paper.",
                 preprocessing="vectorizer/scaler fitted on the training part of every split only"),
     results=T.to_dict("records"), raw=R), indent=1, default=float))
 print(T[["dataset", "official", "disjoint_mean", "disjoint_std", "random_mean", "delta_official_minus_disjoint", "p_d1_one_sample_t",
@@ -82,6 +96,7 @@ ax[2].set_xlim(0, 105); ax[2].set_xlabel("%"); ax[2].legend(frameon=False, fonts
 ax[2].set_title("c  Severity (worst config per dataset)", loc="left", fontweight="bold")
 fig.tight_layout()
 for ext in ("png", "pdf"): fig.savefig(FIG / f"fig1_census_overview.{ext}", dpi=300, bbox_inches="tight")
+fig.savefig(ROOT / "paper" / "figures" / "fig1_census_overview.pdf", bbox_inches="tight")  # copy the paper includes
 
 # ---------------- fig2 ----------------
 labels = {"boolq": "BoolQ (passage)", "freesound": "Freesound (uploader)*", "voxpopuli_cs": "VoxPopuli cs (speaker)", "voxpopuli_de": "VoxPopuli de (speaker)",
@@ -91,19 +106,21 @@ fig, ax = plt.subplots(1, 2, figsize=(7.2, 3.6), sharey=True)
 yy = np.arange(len(T))[::-1]
 for j, (col, lo, hi, p, title) in enumerate([
         ("delta_official_minus_disjoint", "d1_ci_lo", "d1_ci_hi", "p_d1_one_sample_t", "a  Official split \u2212 entity-disjoint"),
-        ("delta_random_minus_disjoint", "d2_ci_lo", "d2_ci_hi", "p_d2_paired_t", "b  Random (leaky) \u2212 entity-disjoint, same rows")]):
+        ("delta_random_minus_disjoint", "d2c_ci_lo", "d2c_ci_hi", "p_d2c_holm", "b  Random (leaky) \u2212 entity-disjoint, same pool")]):
     a = ax[j]
     for yi, (_, r) in zip(yy, T.iterrows()):
         c = "#2c3e50" if r.role == "mirror" else ("#c0392b" if r[lo] > 0 else "#7f8c8d")
         a.errorbar(r[col] * 100, yi, xerr=[[100 * (r[col] - r[lo])], [100 * (r[hi] - r[col])]], fmt="o" if r.role == "leaky" else "D", color=c, ms=4, capsize=2, lw=1)
-        star = "***" if r[p] < 1e-3 else "**" if r[p] < 1e-2 else "*" if r[p] < 0.05 else "n.s."
+        pv = r["p_d2_corrected"] if pd.isna(r[p]) else r[p]  # mirrors are outside the Holm family
+        star = "" if j == 0 else "***" if pv < 1e-3 else "**" if pv < 1e-2 else "*" if pv < 0.05 else "n.s."  # Delta 1 is descriptive
         a.text(max(r[hi] * 100, r[col] * 100) + 1.5, yi, f"{r[col]*100:+.1f} {star}", va="center", fontsize=6.5)
     a.axvline(0, color="k", lw=0.6); a.set_xlabel("\u0394 macro-F1 (points)"); a.set_title(title, loc="left", fontweight="bold", fontsize=8)
     a.axhline(yy[len(T[T.role == 'leaky']) - 1] - 0.5, color="#bbb", lw=0.6, ls="--")
     a.set_xlim(-25, 60)
 ax[0].set_yticks(yy, [labels[d] for d in T.dataset])
-fig.text(0.01, -0.04, "Mean over 5 seeds (20 for VoxPopuli and AMI) with 95% CI (official-split CI from 1000\u00d7 bootstrap). Diamonds: mirrors whose official split is already entity-disjoint.\n"
-         "* label is uploader-confounded (36 uploaders hold all positives).  \u2020 near-chance task (31 classes); uninformative.  Stars: unadjusted p (see CSV for Holm).", fontsize=6.3)
+fig.text(0.01, -0.04, "Mean over 5 seeds (20 for VoxPopuli and AMI). 95% CI: (a) bootstrap + t; (b) corrected resampled t (Nadeau & Bengio 2003). Diamonds: mirrors whose official split is already entity-disjoint.\n"
+         "* label is uploader-confounded (36 uploaders hold all positives).  \u2020 near-chance task (31 classes); uninformative.  (a) is descriptive (no test). Stars in (b): corrected resampled t, Holm-adjusted (mirrors unadjusted).", fontsize=6.3)
 fig.tight_layout()
 for ext in ("png", "pdf"): fig.savefig(FIG / f"fig2_inflation_delta.{ext}", dpi=300, bbox_inches="tight")
+fig.savefig(ROOT / "paper" / "figures" / "fig2_inflation_delta.pdf", bbox_inches="tight")  # copy the paper includes
 print("figures written")

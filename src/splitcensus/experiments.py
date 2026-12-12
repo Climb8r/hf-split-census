@@ -76,6 +76,20 @@ def first_fold(splitter, X_len, y, groups=None):
     tr, te = next(iter(splitter.split(np.zeros(X_len), y, groups)))
     return tr, te
 
+def corrected_paired_t(diffs, n_train: float, n_test: float, alpha: float = 0.05):
+    """Corrected resampled t-test (Nadeau & Bengio, 2003) for per-seed paired differences.
+
+    Repeated random holdouts of one pool share most training rows, so per-seed scores are correlated and
+    the plain paired t-test understates the variance. The correction inflates the variance of the mean
+    from s^2/J to (1/J + n_test/n_train) * s^2. Returns (mean, (ci_lo, ci_hi), two-sided p)."""
+    d = np.asarray(diffs, float); J = len(d)
+    se = np.sqrt((1.0 / J + n_test / n_train) * d.var(ddof=1))
+    if se == 0:
+        return float(d.mean()), (float(d.mean()), float(d.mean())), (0.0 if d.mean() != 0 else 1.0)
+    half = stats.t.ppf(1 - alpha / 2, J - 1) * se
+    p = 2 * stats.t.sf(abs(d.mean()) / se, J - 1)
+    return float(d.mean()), (float(d.mean() - half), float(d.mean() + half)), float(p)
+
 def run(name, kind, X, y, groups, is_eval, seeds=(0, 1, 2, 3, 4), metric="macro_f1", official_is_disjoint=False, meta=None):
     y = np.asarray(y); groups = np.asarray(groups).astype(str); is_eval = np.asarray(is_eval, bool)
     n, n_te = len(y), int(is_eval.sum())
@@ -117,6 +131,10 @@ def run(name, kind, X, y, groups, is_eval, seeds=(0, 1, 2, 3, 4), metric="macro_
     half = stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / np.sqrt(len(d))
     res["delta_random_vs_group_ci95"] = [float(d.mean() - half), float(d.mean() + half)]
     res["p_random_vs_group_paired"] = float(stats.ttest_rel(rnd, g).pvalue)
+    n_test = float(np.mean(res["group_eval_sizes"] + res["random_eval_sizes"]))
+    _, ci_c, p_c = corrected_paired_t(d, n - n_test, n_test)
+    res["delta_random_vs_group_ci95_corrected"] = list(ci_c)
+    res["p_random_vs_group_corrected"] = p_c
     res["seconds"] = round(time.time() - t0, 1)
     if meta:
         res.update(meta)

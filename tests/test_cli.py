@@ -35,3 +35,47 @@ def test_threshold(tmp_path):
 def test_missing_entity_column(tmp_path):
     tr = _write(tmp_path, "train.parquet", ["a"] * 10)
     assert main(["check", "--train", tr, "--eval", tr, "--entity", "nope"]) == 2
+
+
+# Regression tests for bugs found in the pre-submission review.
+
+def test_explicit_entity_enforced_despite_low_cardinality(tmp_path):
+    # 4 speakers in train; every eval row is from a train speaker. Previously skipped -> exit 0.
+    tr = _write(tmp_path, "train.parquet", [f"s{i % 4}" for i in range(40)])
+    te = _write(tmp_path, "test.parquet", ["s0", "s1"] * 5)
+    assert main(["check", "--train", tr, "--eval", te, "--entity", "speaker_id"]) == 1
+
+def test_explicit_entity_enforced_when_row_unique(tmp_path):
+    # one row per speaker in train; previously skipped as a row id -> exit 0.
+    tr = _write(tmp_path, "train.parquet", [f"s{i}" for i in range(200)])
+    te = _write(tmp_path, "test.parquet", [f"s{i}" for i in range(10)])
+    assert main(["check", "--train", tr, "--eval", te, "--entity", "speaker_id"]) == 1
+
+def test_autodetected_low_cardinality_is_skipped(tmp_path):
+    tr = _write(tmp_path, "train.parquet", [f"s{i % 4}" for i in range(40)])
+    te = _write(tmp_path, "test.parquet", ["s0", "s1"] * 5)
+    assert main(["check", "--train", tr, "--eval", te]) == 0
+
+def test_eval_missing_entity_column_is_error(tmp_path):
+    tr = _write(tmp_path, "train.parquet", [f"s{i % 10}" for i in range(100)])
+    te = tmp_path / "te.parquet"; pq.write_table(pa.table({"other": ["a", "b"]}), te)
+    assert main(["check", "--train", tr, "--eval", str(te), "--entity", "speaker_id"]) == 2
+    assert main(["check", "--train", tr, "--eval", str(te)]) == 2
+
+def test_unreadable_file_is_error_not_fail(tmp_path):
+    te = _write(tmp_path, "test.parquet", ["s1"] * 5)
+    assert main(["check", "--train", str(tmp_path / "missing.parquet"), "--eval", te, "--entity", "speaker_id"]) == 2
+
+def test_no_entity_column_is_error(tmp_path):
+    p = tmp_path / "t.parquet"; pq.write_table(pa.table({"text": ["a", "b"]}), p)
+    assert main(["check", "--train", str(p), "--eval", str(p)]) == 2
+
+def test_dictionary_encoded_entity_is_detected(tmp_path):
+    tr = tmp_path / "tr.parquet"; te = tmp_path / "te.parquet"
+    pq.write_table(pa.table({"speaker_id": pa.array([f"s{i % 10}" for i in range(100)]).dictionary_encode()}), tr)
+    pq.write_table(pa.table({"speaker_id": pa.array(["s1", "s2"] * 5).dictionary_encode()}), te)
+    assert main(["check", "--train", str(tr), "--eval", str(te)]) == 1
+
+def test_threshold_out_of_range_is_error(tmp_path):
+    tr = _write(tmp_path, "train.parquet", [f"s{i % 10}" for i in range(100)])
+    assert main(["check", "--train", tr, "--eval", tr, "--max-rows-leaked", "5"]) == 2
