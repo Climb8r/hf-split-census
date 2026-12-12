@@ -20,6 +20,8 @@ configs:
 # HF Split Census: entity-level train/test overlap on the Hugging Face Hub
 
 This dataset records, for the 2,500 most-downloaded Hugging Face Hub datasets (December 2026), whether the same **entity** appears in both the official training split and an official evaluation split. An entity is a *person* (speaker, user, author, annotator, uploader) or a *source* (passage, article, session, repository).
+Dataset page: https://huggingface.co/datasets/Climb8r/hf-split-census
+
 It accompanies the paper *When Train and Test Share People: A Census of Entity-Level Split Overlap on the Hugging Face Hub* and the `splitcensus` tool.
 
 ## Files

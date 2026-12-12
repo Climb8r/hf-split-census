@@ -2,6 +2,8 @@
 
 Checks whether the **same people or sources** (speakers, users, annotators, passages, sessions) appear in both the training and evaluation splits of a dataset. It includes a census of the 2,500 most-downloaded Hugging Face Hub datasets, a controlled score-inflation study, and a CLI and CI gate.
 
+**Hugging Face dataset:** [https://huggingface.co/datasets/Climb8r/hf-split-census](https://huggingface.co/datasets/Climb8r/hf-split-census)
+
 **Paper:** [paper/main.pdf](paper/main.pdf) (double-blind version: [paper/main_anonymous.pdf](paper/main_anonymous.pdf)) · **Figures:** figures/ · **Audit:** data/paper_split_audit.json · **Results:** data/census_results.csv, data/phase2_inflation_results.csv
 
 ## Quickstart
