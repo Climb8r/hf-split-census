@@ -1,5 +1,7 @@
 # splitcensus
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25206375.svg)](https://doi.org/10.5281/zenodo.25206375)
+
 Checks whether the same people or sources (speakers, users, annotators, passages, sessions) appear in both the training and evaluation splits of a dataset. The repository has a census of the 2,500 most-downloaded Hugging Face Hub datasets, a score-inflation study with linear baselines, and a CLI that can gate CI.
 
 **Hugging Face dataset:** [https://huggingface.co/datasets/Climb8r/hf-split-census](https://huggingface.co/datasets/Climb8r/hf-split-census)
@@ -29,6 +31,7 @@ Columns passed with `--entity` are always enforced. Auto-detected columns with f
   author       = {Agusto, Basil},
   year         = {2026},
   howpublished = {\url{https://github.com/Climb8r/hf-split-census}},
+  doi          = {10.5281/zenodo.25206375},
   note         = {Code, census table and split-policy audit}
 }
 ```
